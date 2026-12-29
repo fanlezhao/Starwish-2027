@@ -89,14 +89,29 @@ function paintBackdrop(d){
 }
 function sound(){if(muted||!ac)return;try{let n=ac.currentTime,b=ac.createBuffer(1,ac.sampleRate*.5,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.exp(-i/(ac.sampleRate*.11));let s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=450;g.gain.value=.12;s.connect(f);f.connect(g);g.connect(ac.destination);s.start(n);}catch(e){}}
 function glowSprite(col){if(sprites[col])return sprites[col];let a=document.createElement('canvas');a.width=a.height=32;let g=a.getContext('2d'),r=g.createRadialGradient(16,16,0,16,16,16);r.addColorStop(0,'#fff9e8');r.addColorStop(.18,col);r.addColorStop(1,'transparent');g.fillStyle=r;g.fillRect(0,0,32,32);sprites[col]=a;return a;}
-function burst(x,y,type){if(reduce)return;reflections.push({x,y,life:1,col:colors[type===2?1:0]});if(reflections.length>8)reflections.shift();let scale=Math.min(1.15,Math.max(.82,w/850)),count=type===0?200:160,tilt=(Math.random()-.5)*.7;if(w<650&&type===2){x=w*.5;y=Math.min(y,h*.20);scale=.62;}
+function burst(x,y,type){if(reduce)return;reflections.push({x,y,life:1,col:colors[type>=2?1:0]});if(reflections.length>8)reflections.shift();let scale=Math.min(1.15,Math.max(.82,w/850)),count=type===0?200:160,tilt=(Math.random()-.5)*.7;if(w<650&&type===2){x=w*.5;y=Math.min(y,h*.20);scale=.45;}if(w<650&&type===3){x=w*.70;y=h*.22;scale=.28;}
 for(let i=0;i<count;i++){let a=i*2.3999632297,depth=1-2*(i+.5)/count,rad=Math.sqrt(1-depth*depth),v=(4.2+Math.random()*2.8)*scale,dx,dy;
-if(type===2){a=i*Math.PI*2/count;dx=Math.cos(a)*5.8*scale;dy=Math.sin(a)*2.5*scale;}else{dx=Math.cos(a)*rad*v;dy=Math.sin(a)*rad*v;}
-let col=type===2?colors[1]:colors[0];sparks.push({x,y,vx:dx*Math.cos(tilt)-dy*Math.sin(tilt),vy:dx*Math.sin(tilt)+dy*Math.cos(tilt),life:1,decay:type===0?.0075:.012,col,trail:type===0,glint:Math.random()*6.28,shine:i%5===0});}
+if(type===3){a=i*Math.PI*2/count;dx=16*Math.pow(Math.sin(a),3)*.40*scale;dy=-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*.40*scale;tilt=0;}
+else if(type===2){a=i*Math.PI*2/count;dx=Math.cos(a)*5.8*scale;dy=Math.sin(a)*2.5*scale;}else{dx=Math.cos(a)*rad*v;dy=Math.sin(a)*rad*v;}
+let col=type===2||type===3?colors[1]:colors[0];sparks.push({x,y,vx:dx*Math.cos(tilt)-dy*Math.sin(tilt),vy:dx*Math.sin(tilt)+dy*Math.cos(tilt),life:1,decay:type===0?.0075:.009,col,trail:type===0,glint:Math.random()*6.28,shine:i%5===0});}
 if(sparks.length>2200)sparks.splice(0,sparks.length-2200);sound();}
-function launch(x,y,type=0){if(!reduce){if(w<650){x=Math.max(w*.23,Math.min(w*.77,x));y=Math.max(h*.22,y);}rockets.push({x,y:h*.92,ty:y,type});}}
+function launch(x,y,type=0){if(!reduce){if(w<650){x=Math.max(w*.23,Math.min(w*.77,x));y=Math.max(h*.22,y);}rockets.push({x,y:h*.84,ty:y,type});}}
 function frame(t){let dt=Math.min(2,(t-last)/16.67||1);last=t;
 ctx.drawImage(backdrop,0,0,w,h);
+// A slow boat crosses the near water. Its light breaks across the ripples.
+if(!reduce){
+  let bx=((t*.012)%(w+100))-50,by=h*.929,bw=Math.min(42,w*.075);
+  ctx.save();ctx.fillStyle='#0b1220';ctx.beginPath();ctx.moveTo(bx-bw*.55,by);ctx.lineTo(bx+bw*.55,by);ctx.lineTo(bx+bw*.36,by+4);ctx.lineTo(bx-bw*.4,by+4);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#394258';ctx.fillRect(bx-bw*.23,by-5,bw*.48,5);
+  ctx.fillStyle='#f2cf8e';ctx.fillRect(bx-bw*.18,by-4,bw*.28,2);
+  ctx.fillStyle='#f2cf8e';ctx.drawImage(glowSprite(colors[0]),bx-5,by-10,10,10);
+  ctx.globalAlpha=.4;for(let i=0;i<8;i++){let yy=by+6+i*2.5,xx=bx+Math.sin(t*.003+i*2)*i;ctx.fillRect(xx-3-i*.5,yy,6+i,1);}ctx.restore();
+  // An occasional faint meteor crosses the upper sky.
+  let phase=(t%17000)/1100;
+  if(phase<1){let sx=w*(.12+phase*.65),sy=h*(.08+phase*.18);
+    ctx.save();ctx.globalAlpha=Math.sin(phase*Math.PI)*.65;let trail=ctx.createLinearGradient(sx-45,sy-15,sx,sy);
+    trail.addColorStop(0,'transparent');trail.addColorStop(1,'#dceaff');ctx.strokeStyle=trail;ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(sx-45,sy-15);ctx.lineTo(sx,sy);ctx.stroke();ctx.restore();}
+}
 for(let i=0;i<stars.length;i+=3){let s=stars[i];ctx.globalAlpha=reduce?.5:.35+.25*Math.sin(t*.001+s[3]);ctx.fillStyle='#d5dfff';ctx.fillRect(s[0],s[1],s[2],s[2]);}ctx.globalAlpha=1;
 // Light from the bursts briefly illuminates the haze and ripples on the water.
 ctx.save();ctx.globalCompositeOperation='screen';
@@ -113,7 +128,7 @@ ctx.save();ctx.globalCompositeOperation='lighter';let dust=[];
 for(let p of sparks){let x=p.x,y=p.y;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.pow(.985,dt);p.vy+=.034*dt;p.life-=p.decay*dt;let alpha=Math.max(0,p.life)*(.72+.28*Math.sin(t*.018+p.glint));ctx.globalAlpha=alpha;ctx.strokeStyle=p.col;ctx.lineWidth=p.trail?2:2.2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(p.x+p.vx*(p.trail?2.8:1),p.y+p.vy*(p.trail?2.8:1));ctx.stroke();
 if(p.shine&&p.life>.15){ctx.globalAlpha=alpha*.65;ctx.drawImage(glowSprite(p.col),p.x-7,p.y-7,14,14);if(p.trail&&Math.random()<.045*dt)dust.push({x:p.x,y:p.y,vx:p.vx*.16,vy:p.vy*.16,life:1,col:p.col});}}
 sparks=sparks.filter(p=>p.life>0);glints.push(...dust);if(glints.length>650)glints.splice(0,glints.length-650);for(let q of glints){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=.018*dt;q.life-=.025*dt;ctx.globalAlpha=Math.max(0,q.life);ctx.fillStyle=q.col;ctx.fillRect(q.x,q.y,1.6,1.6);}glints=glints.filter(q=>q.life>0);ctx.restore();ctx.globalAlpha=1;
-if(mode==='show'&&!reduce){let elapsed=t-showStarted;const cues=[[900,.76,.27,0],[1800,.24,.29,1],[3000,.5,.20,2],[4500,.78,.30,0],[5700,.22,.24,0],[7300,.72,.23,1],[9200,.27,.24,2],[11000,.77,.29,0],[14500,.23,.27,1],[17200,.76,.26,2]];
+if(mode==='show'&&!reduce){let elapsed=t-showStarted;const cues=[[900,.76,.27,0],[1800,.24,.29,1],[3000,.5,.20,2],[4000,.78,.25,3],[5700,.22,.24,0],[7300,.72,.23,1],[9200,.27,.24,2],[11000,.77,.29,0],[14500,.23,.27,3],[17200,.76,.26,2]];
 while(cue<cues.length&&elapsed>=cues[cue][0]){let q=cues[cue++];if(elapsed-q[0]<500)launch(w*q[1],h*q[2],q[3]);}}requestAnimationFrame(frame);}
 function el(tag,txt,cls,parent=card){let e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;parent.append(e);return e;}
 function btn(txt,fn,p,primary){let b=el('button',txt,primary?'primary':'',p);b.onclick=fn;return b;}
