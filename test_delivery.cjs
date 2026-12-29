@@ -12,6 +12,11 @@ function run(html,storage=new Map(),now=pre,{blocked=false}={}){
 }
 (async()=>{
  const sample=fs.readFileSync('outputs/newyear/sample.html','utf8'),editor=fs.readFileSync('outputs/newyear/editor.html','utf8'),storage=new Map();
+ // Embedded photos survive backup import and are scoped to the exported card.
+ const photoEditor=run(editor),photo='data:image/jpeg;base64,AA==';
+ await photoEditor.nodes.import.onchange({target:{files:[{text:async()=>JSON.stringify([{name:'测试',text:'祝福',sign:'',theme:'gold',intro:'fire',cardId:'photo-test-123',photo}])}]}});
+ photoEditor.nodes.export.click();assert((await photoEditor.downloads.at(-1).text()).includes(photo));
+ photoEditor.nodes.clearPhoto.click();photoEditor.nodes.export.click();assert(!(await photoEditor.downloads.at(-1).text()).includes(photo));
  // export separate test cards through the new editor
  const ed=run(editor);ed.nodes.name.value='虚构A';ed.nodes.name.oninput();ed.nodes.text.value='这是一封测试A信';ed.nodes.text.oninput();ed.nodes.export.click();const htmlA=await ed.downloads.at(-1).text();
  ed.nodes.copy.click();ed.nodes.name.value='虚构B';ed.nodes.name.oninput();ed.nodes.text.value='这是一封测试B信';ed.nodes.text.oninput();ed.nodes.export.click();const htmlB=await ed.downloads.at(-1).text();
