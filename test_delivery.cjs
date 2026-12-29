@@ -2,7 +2,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict'),cry
 const pre=Date.parse('2026-12-31T15:59:48Z'),zero=Date.parse('2026-12-31T16:00:00Z');
 function run(html,storage=new Map(),now=pre,{blocked=false}={}){
  const nodes={},intervals=[],timeouts=new Map(),events={},downloads=[];let id=0;
- class E{constructor(tag){this.tag=tag;this.children=[];this.style={setProperty(){}};this.value='';this.textContent='';this.open=false;}set id(v){nodes[v]=this;}append(x){this.children.push(x);}replaceChildren(){this.children=[];}addEventListener(){}getContext(){return {setTransform(){}};}showModal(){this.open=true;}close(){this.open=false;}click(){this.onclick?.();}}
+ class E{constructor(tag){this.tag=tag;this.children=[];this.style={setProperty(){}};this.value='';this.textContent='';this.open=false;}set id(v){nodes[v]=this;}append(x){this.children.push(x);}replaceChildren(){this.children=[];}addEventListener(){}getContext(){return new Proxy({}, {get:(o,k)=>o[k]??(k.toString().startsWith('create')?()=>({addColorStop(){}}):()=>{})});}showModal(){this.open=true;}close(){this.open=false;}click(){this.onclick?.();}}
  const doc={hidden:false,documentElement:{style:{setProperty(){}}},createElement:t=>new E(t),getElementById:id=>nodes[id]||(nodes[id]=new E(id)),addEventListener:(e,f)=>events[e]=f};
  class D extends Date{static now(){return now;}}
  const sandbox={document:doc,Date:D,Math,JSON,crypto,performance:{now:()=>0},innerWidth:390,innerHeight:844,devicePixelRatio:1,matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){},requestAnimationFrame(){return 1;},setInterval:f=>intervals.push(f),setTimeout:f=>{timeouts.set(++id,f);return id;},clearTimeout:i=>timeouts.delete(i),localStorage:{getItem(k){if(blocked)throw Error();return storage.get(k)??null;},setItem(k,v){if(blocked)throw Error();storage.set(k,v);},removeItem(k){if(blocked)throw Error();storage.delete(k);}},Blob,URL:{createObjectURL(b){downloads.push(b);return 'dummy';},revokeObjectURL(){}},console};
@@ -25,6 +25,13 @@ function run(html,storage=new Map(),now=pre,{blocked=false}={}){
  p.click('重播烟火');p.finish();assert(p.texts().includes('HAPPY NEW YEAR'));
  // Rehearsal uses its own clock and must yield to the real midnight.
  const r=run(sample);r.nodes.skip.click();r.click('十秒彩排');assert.equal(r.nodes.rehearsalClock.textContent,'10');r.advance(pre+5000);assert.equal(r.nodes.rehearsalClock.textContent,'5');r.advance(pre+10000);assert(r.texts().includes('FIREWORKS · PREVIEW'));
+ const greeting=r.nodes.card.children;
+ for(const [cls,delay,duration] of [['headline',100,650],['copy',450,800],['sub',850,650],['actions',1550,650]]){
+   const item=greeting.find(x=>x.className===cls);
+   assert(item&&item.style.animation.includes(duration+'ms')&&item.style.animation.includes(delay+'ms'),cls);
+   assert(delay+duration<=3000,cls+' completes within three seconds');
+ }
+ r.nodes.skip.click();assert(greeting.every(x=>x.style.animation==='none'));
  const r2=run(sample,new Map(),zero-3000);r2.nodes.skip.click();r2.click('十秒彩排');r2.returnAt(zero+1000);assert(r2.texts().includes('HAPPY NEW YEAR'));
  // preview still separate before zero, real display once crossed
  const q=run(sample);q.nodes.skip.click();q.click('提前欣赏烟火');assert(q.texts().includes('FIREWORKS · PREVIEW'));q.advance(zero-1000);assert(q.texts().includes('FIREWORKS · PREVIEW'));q.returnAt(zero+20000);assert(q.texts().includes('HAPPY NEW YEAR'));

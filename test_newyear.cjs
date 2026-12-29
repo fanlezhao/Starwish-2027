@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 function run(html,editor=false,now=Date.now()){
  const nodes={}, intervals=[],timeouts=[];
- class E{constructor(tag){this.tag=tag;this.children=[];this.style={setProperty(){}};this.value='';this.textContent='';}set id(v){nodes[v]=this;}get id(){return '';}append(x){this.children.push(x);}replaceChildren(){this.children=[];}addEventListener(){}getContext(){return {setTransform(){}};}showModal(){}close(){}click(){if(this.onclick)this.onclick();}}
+ class E{constructor(tag){this.tag=tag;this.children=[];this.style={setProperty(){}};this.value='';this.textContent='';}set id(v){nodes[v]=this;}get id(){return '';}append(x){this.children.push(x);}replaceChildren(){this.children=[];}addEventListener(){}getContext(){return new Proxy({}, {get:(o,k)=>o[k]??(k.toString().startsWith('create')?()=>({addColorStop(){}}):()=>{})});}showModal(){}close(){}click(){if(this.onclick)this.onclick();}}
  const doc={documentElement:{style:{setProperty(){}}},createElement:t=>new E(t),getElementById:id=>nodes[id]||(nodes[id]=new E(id)),addEventListener(){}};
  class D extends Date{static now(){return now;}}
  const sandbox={document:doc,Date:D,Math,JSON,performance:{now:()=>0},innerWidth:390,innerHeight:844,devicePixelRatio:1,matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){},requestAnimationFrame(){return 1;},setInterval:f=>{intervals.push(f);},setTimeout:f=>{timeouts.push(f);return timeouts.length;},clearTimeout(){},localStorage:{getItem(){return null;},setItem(){},removeItem(){}},console};
