@@ -10,11 +10,12 @@ let css='*{box-sizing:border-box}body{margin:0;background:#080d20;color:#e6dfd4;
 // Shared by the editor preview and every exported card.
 css+=' .year{animation:yearGlow 4s ease-in-out infinite alternate}.headline{letter-spacing:.07em}#card .eyebrow{letter-spacing:.23em}@keyframes yearGlow{from{text-shadow:0 0 18px #e8bd6840}to{text-shadow:0 0 38px #e8bd6870}}@media(prefers-reduced-motion:reduce){.year{animation:none!important}}';
 css+=' @keyframes wishReveal{from{opacity:0;transform:translateY(10px);filter:blur(3px)}to{opacity:1;transform:translateY(0);filter:blur(0)}}@media(prefers-reduced-motion:reduce){#card *{animation:none!important}}';
+css+=' .clock.last-ten{position:relative;display:grid;place-items:center;width:clamp(140px,38vw,210px);aspect-ratio:1;margin:12px auto;font-variant-numeric:tabular-nums}.clock.last-ten::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--gold) var(--progress,100%),#a6b9dd25 0);mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 0);pointer-events:none}.clock.last-ten::after{content:"秒";position:absolute;bottom:15%;font-size:12px;letter-spacing:.2em;color:#b2c3e5}';
 function gift(config){
 const $=id=>document.getElementById(id),c=$('scene'),ctx=c.getContext('2d'),card=$('card');
 const target=Date.parse('2027-01-01T00:00:00+08:00');
 const wishKey='starwish2027-wish:'+config.cardId;
-let isPreview=false,showStarted=0,rehearsalEnd=0;
+let isPreview=false,showStarted=0,rehearsalEnd=0,autoCountdown=Date.now()<target;
 const colors=({gold:['#F2D39A','#8EBBFF'],violet:['#C59AFF','#F2D39A'],red:['#FF9D89','#F2D39A']})[config.theme]||['#F2D39A','#8EBBFF'];
 document.documentElement.style.setProperty('--gold',colors[0]);
 let backdrop,reflections=[],w,h,stars=[],city=[],rockets=[],sparks=[],glints=[],sprites={},cue=0,last=0,mode='intro',timers=[],muted=true,ac,reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,fireAt=0,lastSec=-1;
@@ -89,7 +90,7 @@ function paintBackdrop(d){
 }
 function sound(){if(muted||!ac)return;try{let n=ac.currentTime,b=ac.createBuffer(1,ac.sampleRate*.5,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.exp(-i/(ac.sampleRate*.11));let s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=450;g.gain.value=.12;s.connect(f);f.connect(g);g.connect(ac.destination);s.start(n);}catch(e){}}
 function glowSprite(col){if(sprites[col])return sprites[col];let a=document.createElement('canvas');a.width=a.height=32;let g=a.getContext('2d'),r=g.createRadialGradient(16,16,0,16,16,16);r.addColorStop(0,'#fff9e8');r.addColorStop(.18,col);r.addColorStop(1,'transparent');g.fillStyle=r;g.fillRect(0,0,32,32);sprites[col]=a;return a;}
-function burst(x,y,type){if(reduce)return;reflections.push({x,y,life:1,col:colors[type>=2?1:0]});if(reflections.length>8)reflections.shift();let scale=Math.min(1.15,Math.max(.82,w/850)),count=type===0?200:160,tilt=(Math.random()-.5)*.7;if(w<650&&type===2){x=w*.5;y=Math.min(y,h*.20);scale=.45;}if(w<650&&type===3){x=w*.70;y=h*.22;scale=.28;}
+function burst(x,y,type){if(reduce)return;reflections.push({x,y,life:1,col:colors[type>=2?1:0]});if(reflections.length>8)reflections.shift();let scale=Math.min(1.15,Math.max(.82,w/850)),count=type===0?200:160,tilt=(Math.random()-.5)*.7;if(w<650&&type===2){x=w*.5;y=Math.min(y,h*.20);scale=.45;}if(w<650&&type===3){x=w*.70;y=h*.22;scale=.28;}if(type===4)scale*=w<650?.30:.52;
 for(let i=0;i<count;i++){let a=i*2.3999632297,depth=1-2*(i+.5)/count,rad=Math.sqrt(1-depth*depth),v=(4.2+Math.random()*2.8)*scale,dx,dy;
 if(type===3){a=i*Math.PI*2/count;dx=16*Math.pow(Math.sin(a),3)*.40*scale;dy=-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*.40*scale;tilt=0;}
 else if(type===2){a=i*Math.PI*2/count;dx=Math.cos(a)*5.8*scale;dy=Math.sin(a)*2.5*scale;}else{dx=Math.cos(a)*rad*v;dy=Math.sin(a)*rad*v;}
@@ -137,7 +138,7 @@ function actions(){return el('div',undefined,'actions');}
 function intro(){reset('intro');el('div','STARWISH · NEW YEAR 2027','eyebrow');if(config.intro==='letter')el('div','✉','year');el('h1',config.intro==='letter'?'星空来信':'星河予你','headline');el('p',config.intro==='letter'?'新年的第一封来信，想在星光里交给你。':'旧岁将尽，星火将启。','copy');let a=actions();btn(config.intro==='letter'?'打开来信':'开启祝福',()=>Date.now()>=target?show(false):wait(),a,true);btn('跳过开场',()=>Date.now()>=target?show(false):wait(),a);if(config.intro!=='letter')launch(w*.22,h*.18);}
 function wait(){reset('wait');el('div','BEIJING TIME · UTC+08','eyebrow');el('h1','走向新岁','headline');el('div','','clock').id='clock';el('p','北京时间 2027 年 1 月 1 日 00:00','sub');let a=actions();btn('提前欣赏烟火',()=>show(true),a,true);btn('十秒彩排',rehearse,a);update();}
 function rehearse(){reset('rehearsal');rehearsalEnd=Date.now()+10000;lastSec=-1;el('div','COUNTDOWN · 预演','eyebrow');el('h1','走向新岁','headline');let clock=el('div','10','clock');clock.id='rehearsalClock';clock.style.fontSize='clamp(56px,16vw,100px)';let a=actions();btn('退出彩排',wait,a);update();}
-function show(preview,immediate=false,elapsed=0){reset('show');reflections=[];isPreview=preview;fireAt=0;cue=0;glints=[];launch(w*.17,h*.21);launch(w*.83,h*.18);el('div',preview?'FIREWORKS · PREVIEW':'HAPPY NEW YEAR','eyebrow');el('div','2027','year');let title=el('h1','新年快乐，'+config.name,'headline'),copy=el('p',config.text,'copy'),sign=el('p',config.sign?'—— '+config.sign:'','sub'),a=actions();btn('重播烟火',()=>show(Date.now()<target),a);btn('写下愿望',()=>{let d=$('wish');$('wishText').value='';$('wishStatus').textContent='';try{$('wishText').value=localStorage.getItem(wishKey)||'';}catch(e){}d.showModal();},a);btn('返回',()=>Date.now()<target?wait():intro(),a);
+function show(preview,immediate=false,elapsed=0){if(!preview)autoCountdown=false;reset('show');reflections=[];isPreview=preview;fireAt=0;cue=0;glints=[];if(!immediate&&!reduce){burst(w*.16,h*.24,4);burst(w*.84,h*.22,4);}launch(w*.17,h*.21);launch(w*.83,h*.18);el('div',preview?'FIREWORKS · PREVIEW':'HAPPY NEW YEAR','eyebrow');el('div','2027','year');let title=el('h1','新年快乐，'+config.name,'headline'),copy=el('p',config.text,'copy'),sign=el('p',config.sign?'—— '+config.sign:'','sub'),a=actions();btn('重播烟火',()=>show(Date.now()<target),a);btn('写下愿望',()=>{let d=$('wish');$('wishText').value='';$('wishStatus').textContent='';try{$('wishText').value=localStorage.getItem(wishKey)||'';}catch(e){}d.showModal();},a);btn('返回',()=>Date.now()<target?wait():intro(),a);
 showStarted=performance.now()-elapsed;
 // The complete greeting settles within 2.3 seconds of midnight.
 if(!reduce&&!immediate){
@@ -146,7 +147,13 @@ if(!reduce&&!immediate){
   }
 }
 }
-function update(){let ms=target-Date.now();if((mode==='show'&&isPreview||mode==='rehearsal')&&ms<=0){show(false,ms<=-3000,Math.max(0,-ms));return;}if(mode==='rehearsal'){let s=Math.ceil((rehearsalEnd-Date.now())/1000);if(s<=0){show(true);return;}$('rehearsalClock').textContent=String(s);if(s!==lastSec){lastSec=s;launch(w*(s%2?.17:.83),h*.22,1);}return;}if(mode!=='wait')return;if(ms<=0){show(false,ms<=-3000,Math.max(0,-ms));return;}let s=Math.ceil(ms/1000),d=Math.floor(s/86400);$('clock').textContent=(d?d+' 天  ':'')+[Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,'0')).join(' : ');if(s<=10){$('clock').style.fontSize='clamp(56px,16vw,100px)';if(s!==lastSec){lastSec=s;launch(w*(s%2?.17:.83),h*.22,1);}}}
+function tickClock(e,n){
+  e.className='clock last-ten';e.style.fontSize='clamp(56px,16vw,100px)';
+  e.style.setProperty('--progress',Math.max(0,Math.min(100,n*10))+'%');
+  if(!reduce&&e.animate)e.animate([{opacity:.55,transform:'scale(1.08)'},{opacity:1,transform:'scale(1)'}],{duration:320,easing:'ease-out'});
+}
+function update(){let ms=target-Date.now();
+if(mode==='intro'&&autoCountdown&&ms<=10000){if(ms<=0)show(false,ms<=-3000,Math.max(0,-ms));else wait();return;}if((mode==='show'&&isPreview||mode==='rehearsal')&&ms<=0){show(false,ms<=-3000,Math.max(0,-ms));return;}if(mode==='rehearsal'){let s=Math.ceil((rehearsalEnd-Date.now())/1000);if(s<=0){show(true);return;}$('rehearsalClock').textContent=String(s);if(s!==lastSec){tickClock($('rehearsalClock'),s);lastSec=s;launch(w*(s%2?.17:.83),h*.22,1);}return;}if(mode!=='wait')return;if(ms<=0){show(false,ms<=-3000,Math.max(0,-ms));return;}let s=Math.ceil(ms/1000),d=Math.floor(s/86400);$('clock').textContent=(d?d+' 天  ':'')+[Math.floor(s/3600)%24,Math.floor(s/60)%60,s%60].map(n=>String(n).padStart(2,'0')).join(' : ');if(s<=10){if(s!==lastSec){tickClock($('clock'),s);lastSec=s;launch(w*(s%2?.17:.83),h*.22,1);}}}
 $('mute').onclick=async()=>{muted=!muted;if(!muted){try{ac=ac||new AudioContext();await ac.resume();}catch(e){muted=true;}}$('mute').textContent='声音：'+(muted?'关':'开');};
 $('skip').onclick=()=>{if(mode==='show'){timers.forEach(clearTimeout);for(let e of card.children){e.style.visibility='visible';e.style.animation='none';}}else if(mode==='intro')Date.now()>=target?show(false):wait();else show(true);};
 $('saveWish').onclick=()=>{try{localStorage.setItem(wishKey,$('wishText').value);$('wishStatus').textContent='已保存在本机。';}catch(e){$('wishStatus').textContent='无法保存，请自行复制。';}};

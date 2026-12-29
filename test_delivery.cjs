@@ -21,6 +21,13 @@ function run(html,storage=new Map(),now=pre,{blocked=false}={}){
  B.nodes.skip.click();B.nodes.skip.click();B.click('写下愿望');assert.equal(B.nodes.wishText.value,'');B.nodes.wishText.value='B-only';B.nodes.saveWish.click();
  A.click('写下愿望');assert.equal(A.nodes.wishText.value,'A-only');B.nodes.deleteWish.click();assert.equal(storage.size,1);assert.equal([...storage.values()][0],'A-only');
  // real clock and interrupted rollover
+ const idle=run(sample);idle.advance(zero-10000);
+ assert.equal(idle.nodes.clock.className,'clock last-ten');
+ assert.match(idle.nodes.clock.textContent,/10$/);
+ idle.advance(zero-9000);assert.match(idle.nodes.clock.textContent,/09$/);
+ idle.advance(zero);assert(idle.texts().includes('HAPPY NEW YEAR'));
+ const suspended=run(sample);suspended.returnAt(zero+5000);
+ assert(suspended.texts().includes('HAPPY NEW YEAR'));
  const p=run(sample);p.nodes.skip.click();assert.match(p.nodes.clock.textContent,/12$/);p.advance(zero-10000);assert.match(p.nodes.clock.textContent,/10$/);p.advance(zero-1000);assert.match(p.nodes.clock.textContent,/01$/);p.returnAt(zero+20000);assert(p.texts().includes('HAPPY NEW YEAR'));assert(p.texts().some(t=>t.includes('愿新的一年')));assert.notEqual(p.nodes.card.children.find(x=>x.className==='copy').style.visibility,'hidden');
  p.click('重播烟火');p.finish();assert(p.texts().includes('HAPPY NEW YEAR'));
  // Rehearsal uses its own clock and must yield to the real midnight.
