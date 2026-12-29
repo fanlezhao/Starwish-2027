@@ -100,19 +100,26 @@ function paintBackdrop(d){
 }
 function sound(){if(muted||!ac)return;try{let n=ac.currentTime,b=ac.createBuffer(1,ac.sampleRate*.5,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.exp(-i/(ac.sampleRate*.11));let s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;f.type='lowpass';f.frequency.value=450;g.gain.value=.12;s.connect(f);f.connect(g);g.connect(ac.destination);s.start(n);}catch(e){}}
 function glowSprite(col){if(sprites[col])return sprites[col];let a=document.createElement('canvas');a.width=a.height=32;let g=a.getContext('2d'),r=g.createRadialGradient(16,16,0,16,16,16);r.addColorStop(0,'#fff9e8');r.addColorStop(.18,col);r.addColorStop(1,'transparent');g.fillStyle=r;g.fillRect(0,0,32,32);sprites[col]=a;return a;}
-let fireShows=[],quality=1,smokeSprite;
+let fireShows=[],quality=1,smokeSprite,particlePool=[];
+// Fixed seeds are reused on replay; no new rain objects are made per frame.
+let rainSeeds=Array.from({length:240},(_,i)=>({
+  x:(i*.61803398875)%1,y:(i*.41421356237)%1,
+  delay:(i*.73205080757)%1,phase:i*2.399963,life:1.1+(i%13)*.045
+}));
+function recycle(f){if(!f)return;for(let p of f.particles){if(particlePool.length<2200)particlePool.push(p);}}
+function clearFireworks(){for(let f of fireShows)recycle(f);fireShows=[];rockets=[];}
 function fireColor(type,layer=0){
   if(type===0||type===4)return layer?'#ffe3a0':'#f6bd62';
   if(type===1)return layer?'#d8f4ff':'#72b8ff';
   return layer?'#ffe0a0':'#f28caa';
 }
-function burst(x,y,type=0){
+function burst(x,y,type=0,cinematic=false){
   if(reduce)return;
   let now=performance.now(),mobile=w<650,small=type===4;
   let radius=small?Math.min(w,h)*.13:type===0?(mobile?Math.min(w*.90,h*.40):w*.65):Math.min(w*(mobile?.44:.26),h*.33);
   let base=small?70:type===0?480:300,used=fireShows.reduce((n,f)=>n+f.particles.length,0);
   let count=Math.max(25,Math.min(Math.round(base*(mobile?.60:1)*quality),Math.max(25,1800-used)));
-  if(fireShows.length>=7)fireShows.shift();
+  if(fireShows.length>=7)recycle(fireShows.shift());
   let particles=[];
   for(let i=0;i<count;i++){
     let a=i*2.3999632297,z=1-2*(i+.5)/count,rad=Math.sqrt(1-z*z),layer=0;
@@ -123,22 +130,44 @@ function burst(x,y,type=0){
     }else if(type===1){layer=i%3===0?1:0;if(layer) {dx*=.48;dy*=.48;}}
     else if(type===2){layer=i%4===0?1:0;let petal=.78+.20*Math.cos(a*7);dx*=petal;dy*=petal;}
     let speed=.82+Math.random()*.25;
-    particles.push({dx:dx*speed,dy:dy*speed,phase:Math.random()*6.28,life:.82+Math.random()*.25,
-      col:fireColor(type,layer),spark:i%7===0,split:i%6===0});
+    let p=particlePool.pop()||{};
+    p.dx=dx*speed;p.dy=dy*speed;p.phase=Math.random()*6.28;p.life=.82+Math.random()*.25;
+    p.col=fireColor(type,layer);p.spark=i%7===0;p.split=i%6===0;particles.push(p);
   }
-  fireShows.push({x,y,type,radius,start:now,particles});
-  reflections.push({x,y,life:1,col:fireColor(type)});if(reflections.length>8)reflections.shift();
+  fireShows.push({x,y,type,radius,start:now,particles,cinematic});
+  reflections.push({x,y,life:1,col:fireColor(type),cinematic});if(reflections.length>8)reflections.shift();
   sound();
 }
-function launch(x,y,type=0){
+function launch(x,y,type=0,cinematic=false){
   if(reduce)return;
   if(rockets.length>8)rockets.shift();
-  rockets.push({x,fromX:x+(Math.random()-.5)*w*.045,from:h*.82,ty:Math.min(y,h*.68),type,start:performance.now()});
+  rockets.push({x,fromX:x+(Math.random()-.5)*w*.045,from:h*.82,ty:Math.min(y,h*.68),type,cinematic,start:performance.now()});
 }
 function getSmoke(){
   if(smokeSprite)return smokeSprite;
   let c=document.createElement('canvas');c.width=c.height=64;let g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);
   r.addColorStop(0,'#b9c7d655');r.addColorStop(.5,'#8e9fb52a');r.addColorStop(1,'transparent');g.fillStyle=r;g.fillRect(0,0,64,64);return smokeSprite=c;
+}
+function renderGoldRain(t){
+  if(mode!=='show'||reduce)return;
+  let elapsed=(t-showStarted)/1000;if(elapsed<11.2||elapsed>15.8)return;
+  let end=Math.min(1,Math.max(0,(15.8-elapsed)/1.5));
+  let stride=w<650?3:Math.max(1,Math.round(1/quality));
+  for(let i=0;i<rainSeeds.length;i+=stride){
+    let s=rainSeeds[i],age=elapsed-11.2-s.delay*2.2;
+    if(age<0||age>s.life+1.1)continue;
+    let life=Math.max(0,1-age/(s.life+1.1)),alpha=Math.min(1,age*5)*life*end;
+    let x=w*(s.x+Math.sin(s.phase+age*1.4)*.012),y=h*(s.y*.55+age*.045+age*age*.034);
+    let len=(6+age*11)*(w<650?.75:1),bend=Math.sin(s.phase)*len*.22;
+    ctx.globalAlpha=alpha*(.55+.35*Math.sin(t*.018+s.phase));
+    ctx.strokeStyle=i%3?'#f6bd62':'#fff0c0';ctx.lineWidth=.8+(i%4)*.22;
+    ctx.beginPath();ctx.moveTo(x-bend,y-len);ctx.quadraticCurveTo(x-bend*.5,y-len*.45,x,y);ctx.stroke();
+    if(i%7===0){ctx.globalAlpha=alpha*.7;ctx.drawImage(glowSprite('#f6bd62'),x-4,y-4,8,8);}
+    // Broken, narrow reflections flicker across the lake.
+    let ry=h*(.88+s.y*.10),rx=w*s.x;
+    ctx.globalAlpha=alpha*.25;ctx.fillStyle='#f6bd62';
+    ctx.fillRect(rx-3-age*2,ry,6+age*4,1);
+  }
 }
 function renderFireworks(t){
   ctx.save();ctx.globalCompositeOperation='lighter';
@@ -148,17 +177,19 @@ function renderFireworks(t){
     ctx.globalAlpha=.8;ctx.strokeStyle='#ffd38a';ctx.lineWidth=2;ctx.beginPath();
     ctx.moveTo(x,y+Math.min(h*.10,45));ctx.lineTo(x,y);ctx.stroke();
     ctx.drawImage(glowSprite('#f6bd62'),x-8,y-8,16,16);
-    if(p>=1){r.done=true;burst(r.x,r.ty,r.type);}
+    if(p>=1){r.done=true;burst(r.x,r.ty,r.type,r.cinematic);}
   }
   rockets=rockets.filter(r=>!r.done);
   for(let f of fireShows){
     let age=Math.max(0,(t-f.start)/1000),duration=f.type===0?7.5:5.4;
     if(age>duration)continue;
-    let fade=Math.max(0,1-age/duration),expand=1-Math.exp(-age*2.35);
+    let curtain=f.cinematic?Math.max(0,Math.min(1,(15800-(t-showStarted))/2800)):1;
+    let fade=Math.max(0,1-age/duration)*curtain;
+    if(!fade)continue;
     // Local illumination and slowly dispersing smoke remain behind the trails.
     let glow=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,f.radius*.80);
     glow.addColorStop(0,fireColor(f.type,1));glow.addColorStop(1,'transparent');
-    ctx.globalAlpha=Math.min(.24,Math.exp(-age*4)*.24);ctx.fillStyle=glow;
+    ctx.globalAlpha=Math.min(.24,Math.exp(-age*4)*.24)*curtain;ctx.fillStyle=glow;
     ctx.fillRect(f.x-f.radius,f.y-f.radius,f.radius*2,f.radius*2);
     if(age>.3){
       ctx.globalAlpha=.11*fade;
@@ -170,7 +201,7 @@ function renderFireworks(t){
       let gravity=f.type===0?.043:.055;
       function pos(a){let e=1-Math.exp(-a*2.35);return [f.x+p.dx*f.radius*e,f.y+p.dy*f.radius*e+gravity*f.radius*a*a];}
       let [x,y]=pos(age),tail=f.type===0?Math.min(age,2.25):Math.min(age,.65);
-      ctx.globalAlpha=Math.min(1,life*(.68+.32*Math.sin(t*.014+p.phase)));
+      ctx.globalAlpha=Math.min(1,life*curtain*(.68+.32*Math.sin(t*.014+p.phase)));
       ctx.strokeStyle=p.col;ctx.lineWidth=f.type===0?1.0+(i%4)*.22:1.45;
       let brightness=ctx.globalAlpha;
       for(let section=0;section<3;section++){
@@ -184,12 +215,16 @@ function renderFireworks(t){
         for(let j=1;j<=4;j++){let a=Math.max(0,age-j*.19),[sx,sy]=pos(a);
           ctx.fillRect(sx+Math.sin(p.phase+j*2)*j*2,sy+j*j*1.2,1.3,1.3);}
       }
-      if(p.spark&&life>.22){ctx.globalAlpha=life*.62;ctx.drawImage(glowSprite(p.col),x-5,y-5,10,10);}
-      if(p.split&&age>1.2){ctx.globalAlpha=life*.65;ctx.fillStyle=p.col;
+      if(p.spark&&life>.22){ctx.globalAlpha=life*.62*curtain;ctx.drawImage(glowSprite(p.col),x-5,y-5,10,10);}
+      if(p.split&&age>1.2){ctx.globalAlpha=life*.65*curtain;ctx.fillStyle=p.col;
         let d=age-1.2;ctx.fillRect(x+Math.sin(p.phase)*d*7,y+d*4,1.5,1.5);}
     }
   }
-  fireShows=fireShows.filter(f=>t-f.start<(f.type===0?8000:5800));
+  renderGoldRain(t);
+  fireShows=fireShows.filter(f=>{
+    let keep=t-f.start<(f.type===0?8000:5800)&&(!f.cinematic||t-showStarted<15800);
+    if(!keep)recycle(f);return keep;
+  });
   ctx.restore();ctx.globalAlpha=1;
 }
 
@@ -252,7 +287,7 @@ if(mode==='show'){
 }
 // Light from the bursts briefly illuminates the haze and ripples on the water.
 ctx.save();ctx.globalCompositeOperation='screen';
-for(let f of reflections){f.life-=.012*dt;if(f.life<=0)continue;
+for(let f of reflections){f.life-=.012*dt;if(f.cinematic)f.life=Math.min(f.life,Math.max(0,(15800-(t-showStarted))/2800));if(f.life<=0)continue;
   ctx.globalAlpha=f.life*.16;let r=Math.max(w,h)*.27,glow=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,r);
   glow.addColorStop(0,f.col);glow.addColorStop(1,'transparent');ctx.fillStyle=glow;ctx.fillRect(f.x-r,f.y-r,r*2,r*2);
   ctx.globalAlpha=f.life*.16;
@@ -269,10 +304,12 @@ if(mode==='show'&&!reduce){
   let elapsed=t-showStarted;
   // Times are launch times. Each rocket reaches its burst point 800 ms later.
   const cues=[[0,.17,.58,4],[220,.83,.57,4],[2200,.5,.35,0],
-    [5150,.24,.40,1],[5750,.76,.42,2],[6900,.35,.39,1],[8100,.67,.37,2],
-    [9200,.5,.34,0],[9700,.18,.45,1],[10150,.82,.43,2],
-    [10800,.37,.42,2],[11200,.65,.40,1],[12100,.5,.35,0]];
-  while(cue<cues.length&&elapsed>=cues[cue][0]){let q=cues[cue++];if(elapsed-q[0]<500)launch(w*q[1],h*q[2],q[3]);}
+    [5200,.22,.40,1],[5950,.78,.42,1],[7200,.36,.39,1],
+    [8200,.5,.35,2],[9200,.23,.40,2],[9600,.77,.39,0],
+    [10150,.36,.38,2],[10500,.68,.39,1],[10900,.5,.34,0]];
+  while(cue<cues.length&&elapsed>=cues[cue][0]){
+    let q=cues[cue++];if(elapsed-q[0]<500)launch(w*q[1],h*q[2],q[3],true);
+  }
 }requestAnimationFrame(frame);}
 function el(tag,txt,cls,parent=card){let e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;parent.append(e);return e;}
 function btn(txt,fn,p,primary){let b=el('button',txt,primary?'primary':'',p);b.onclick=fn;return b;}
@@ -281,7 +318,7 @@ function actions(){return el('div',undefined,'actions');}
 function intro(){reset('intro');el('div','STARWISH · NEW YEAR 2027','eyebrow');if(config.intro==='letter')el('div','✉','year');el('h1',config.intro==='letter'?'星空来信':'星河予你','headline');el('p',config.intro==='letter'?'新年的第一封来信，想在星光里交给你。':'旧岁将尽，星火将启。','copy');let a=actions();btn(config.intro==='letter'?'打开来信':'开启祝福',()=>Date.now()>=target?show(false):wait(),a,true);btn('跳过开场',()=>Date.now()>=target?show(false):wait(),a);if(config.intro!=='letter')launch(w*.22,h*.18);}
 function wait(){reset('wait');el('div','BEIJING TIME · UTC+08','eyebrow');el('h1','走向新岁','headline');el('div','','clock').id='clock';el('p','北京时间 2027 年 1 月 1 日 00:00','sub');let a=actions();btn('提前欣赏烟火',()=>show(true),a,true);btn('十秒彩排',rehearse,a);update();}
 function rehearse(){reset('rehearsal');rehearsalEnd=Date.now()+10000;lastSec=-1;el('div','COUNTDOWN · 预演','eyebrow');el('h1','走向新岁','headline');let clock=el('div','10','clock');clock.id='rehearsalClock';clock.style.fontSize='clamp(56px,16vw,100px)';let a=actions();btn('退出彩排',wait,a);update();}
-function show(preview,immediate=false,elapsed=0){if(!preview)autoCountdown=false;reset('show');reflections=[];fireShows=[];rockets=[];isPreview=preview;fireAt=0;cue=0;glints=[];el('div',preview?'FIREWORKS · PREVIEW':'HAPPY NEW YEAR','eyebrow');el('div','2027','year');let title=el('h1','新年快乐，'+config.name,'headline'),copy=el('p',config.text,'copy'),sign=el('p',config.sign?'—— '+config.sign:'','sub'),a=actions();btn('重播烟火',()=>show(Date.now()<target),a);if(validPhoto(config.photo))btn('共同回忆',()=>{$('memoryImage').src=config.photo;$('memory').showModal();},a);
+function show(preview,immediate=false,elapsed=0){if(!preview)autoCountdown=false;reset('show');reflections=[];clearFireworks();isPreview=preview;fireAt=0;cue=0;glints=[];el('div',preview?'FIREWORKS · PREVIEW':'HAPPY NEW YEAR','eyebrow');el('div','2027','year');let title=el('h1','新年快乐，'+config.name,'headline'),copy=el('p',config.text,'copy'),sign=el('p',config.sign?'—— '+config.sign:'','sub'),a=actions();btn('重播烟火',()=>show(Date.now()<target),a);if(validPhoto(config.photo))btn('共同回忆',()=>{$('memoryImage').src=config.photo;$('memory').showModal();},a);
 btn('写下愿望',()=>{let d=$('wish');$('wishText').value='';$('wishStatus').textContent='';try{$('wishText').value=localStorage.getItem(wishKey)||'';}catch(e){}d.showModal();},a);btn('返回',()=>Date.now()<target?wait():intro(),a);
 showStarted=performance.now()-elapsed;
 // The complete greeting settles within 2.3 seconds of midnight.
@@ -304,7 +341,7 @@ $('saveWish').onclick=()=>{try{localStorage.setItem(wishKey,$('wishText').value)
 $('deleteWish').onclick=()=>{try{localStorage.removeItem(wishKey);}catch(e){}$('wishText').value='';$('wishStatus').textContent='已删除。';};
 $('closeWish').onclick=()=>$('wish').close();$('closeMemory').onclick=()=>$('memory').close();
 c.addEventListener('pointerdown',e=>burst(e.clientX,e.clientY,1));addEventListener('resize',resize);document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=0;if(mode==='show'&&!isPreview&&Date.now()>=target&&Date.now()-target>=3000)$('skip').click();update();}});
-let mq=matchMedia('(prefers-reduced-motion: reduce)');mq.addEventListener('change',()=>{reduce=mq.matches;if(reduce){sparks=[];rockets=[];fireShows=[];glints=[];if(mode==='show')$('skip').click();}});
+let mq=matchMedia('(prefers-reduced-motion: reduce)');mq.addEventListener('change',()=>{reduce=mq.matches;if(reduce){sparks=[];clearFireworks();glints=[];if(mode==='show')$('skip').click();}});
 resize();intro();requestAnimationFrame(frame);setInterval(update,50);
 }
 function safe(o){return JSON.stringify(o).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');}
