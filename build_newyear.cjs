@@ -120,7 +120,15 @@ if(landscape){
     for(let i=0;i<3;i++){let x=w*(.15+i*.35)+Math.sin(t*.00012+i)*w*.10,y=h*(.76+i*.018),r=w*.32;
       ctx.save();ctx.translate(x,y);ctx.scale(1,.045);let mist=ctx.createRadialGradient(0,0,0,0,0,r);
       mist.addColorStop(0,'#c7dcf4');mist.addColorStop(1,'transparent');ctx.fillStyle=mist;ctx.fillRect(-r,-r,r*2,r*2);ctx.restore();}
-    ctx.restore();}
+    ctx.restore();
+    // Fine moving glints stay inside the lake portion of the landscape.
+    let waterY=Math.max(0,y+ih*.88);
+    if(waterY<h){ctx.save();ctx.globalAlpha=.10;ctx.strokeStyle='#9fb9d1';ctx.lineWidth=.7;
+      for(let i=0;i<32;i++){let depth=(i+.5)/32,yy=waterY+depth*(h-waterY);
+        let xx=((i*137.31)%100)/100*w+Math.sin(t*.00045+i*2)*w*.012,len=w*(.008+depth*.025);
+        ctx.beginPath();ctx.moveTo(xx,yy);ctx.lineTo(xx+len,yy);ctx.stroke();}
+      ctx.restore();}
+  }
 }else ctx.drawImage(backdrop,0,0,w,h);
 // A slow boat crosses the near water. Its light breaks across the ripples.
 if(!reduce&&!landscape){
