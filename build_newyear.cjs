@@ -131,6 +131,8 @@ function burst(x,y,type=0,cinematic=false,scale=1){
     if(type===5){layer=1;dx*=.85;dy*=.85;}
     let speed=.78+Math.random()*.30,p=particlePool.pop()||{};
     p.dx=dx*speed;p.dy=dy*speed;p.phase=Math.random()*6.28;p.life=.80+Math.random()*.27;
+    p.depth=z;p.drag=.82+Math.random()*.36;p.tail=.58+Math.random()*.72;
+    p.wind=(Math.random()-.35)*.018;p.width=.70+Math.random()*.70;
     p.col=fireColor(type,layer);p.spark=i%7===0;p.split=i%6===0;particles.push(p);
   }
   fireShows.push({x,y,type,radius,start:now,particles,cinematic});
@@ -146,6 +148,11 @@ function getSmoke(){
   if(smokeSprite)return smokeSprite;
   let c=document.createElement('canvas');c.width=c.height=64;let g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);
   r.addColorStop(0,'#b9c7d655');r.addColorStop(.5,'#8e9fb52a');r.addColorStop(1,'transparent');g.fillStyle=r;g.fillRect(0,0,64,64);return smokeSprite=c;
+}
+function landscapeBands(){
+  if(!landscape)return {ridge:h*.73,water:h*.845,bottom:h};
+  let scale=Math.max(w/landscape.width,h/landscape.height),ih=landscape.height*scale,top=(h-ih)*.72;
+  return {ridge:top+ih*.73,water:top+ih*.88,bottom:h};
 }
 function renderGoldRain(t){
   if(mode!=='show'||reduce)return;
@@ -163,9 +170,11 @@ function renderGoldRain(t){
     ctx.beginPath();ctx.moveTo(x-bend,y-len);ctx.quadraticCurveTo(x-bend*.5,y-len*.45,x,y);ctx.stroke();
     if(i%7===0){ctx.globalAlpha=alpha*.7;ctx.drawImage(glowSprite('#f6bd62'),x-4,y-4,8,8);}
     // Broken, narrow reflections flicker across the lake.
-    let ry=h*(.88+s.y*.10),rx=w*s.x;
+    let bands=landscapeBands(),ry=bands.water+s.y*(bands.bottom-bands.water),rx=w*s.x;
+    if(ry<0||ry>h)continue;
     ctx.globalAlpha=alpha*.25;ctx.fillStyle='#f6bd62';
-    ctx.fillRect(rx-3-age*2,ry,6+age*4,1);
+    let drift=Math.sin(t*.002+s.phase)*age*2;
+    ctx.fillRect(rx-3-age*2+drift,ry,6+age*4,1);
   }
 }
 function radiusForGlint(r){return Math.min(18,r*.045);}
@@ -198,17 +207,22 @@ function renderFireworks(t){
     }
     for(let i=0;i<f.particles.length;i++){
       let p=f.particles[i],life=Math.max(0,1-age/(duration*p.life));if(!life)continue;
-      let gravity=f.type===0?.043:f.type===3?.015:.055;
-      function pos(a){let e=1-Math.exp(-a*([2.35,3.1,2.05,1.8,3.4,2.8][f.type]));return [f.x+p.dx*f.radius*e,f.y+p.dy*f.radius*e+gravity*f.radius*a*a];}
-      let [x,y]=pos(age),tail=f.type===0?Math.min(age,2.25):Math.min(age,.65);
+      let gravity=f.type===0?.065:f.type===3?.015:.055;
+      function pos(a){
+        let e=1-Math.exp(-a*([2.35,3.1,2.05,1.8,3.4,2.8][f.type])*p.drag);
+        let perspective=1/(1-.20*p.depth*e),travel=f.radius*e*perspective;
+        return [f.x+p.dx*travel+p.wind*f.radius*a*a,
+          f.y+p.dy*travel+gravity*f.radius*a*a];
+      }
+      let [x,y]=pos(age),tail=Math.min(age*(.68+.19*p.tail),(f.type===0?2.25:.65)*p.tail);
       ctx.globalAlpha=Math.min(1,life*curtain*(.68+.32*Math.sin(t*.014+p.phase)));
-      ctx.strokeStyle=p.col;ctx.lineWidth=f.type===0?1.0+(i%4)*.22:1.45;
+      ctx.strokeStyle=p.col;ctx.lineWidth=(f.type===0?1.35:1.45)*p.width*(1+p.depth*.16);
       let brightness=ctx.globalAlpha;
       for(let section=0;section<3;section++){
         ctx.globalAlpha=brightness*(.28+section*.36);ctx.beginPath();
-        for(let k=section*2;k<=(section+1)*2;k++){
-          let [px,py]=pos(Math.max(0,age-tail+tail*k/6));if(k===section*2)ctx.moveTo(px,py);else ctx.lineTo(px,py);
-        }ctx.stroke();
+        let a=age-tail+tail*section/3,b=age-tail+tail*(section+1)/3;
+        let [sx,sy]=pos(Math.max(0,a)),[mx,my]=pos(Math.max(0,(a+b)/2)),[ex,ey]=pos(Math.max(0,b));
+        ctx.moveTo(sx,sy);ctx.quadraticCurveTo(2*mx-(sx+ex)/2,2*my-(sy+ey)/2,ex,ey);ctx.stroke();
       }
       if((f.type===0||f.type===5||f.type===1)&&p.split&&age>.5){
         ctx.fillStyle=p.col;ctx.globalAlpha=brightness*.7;
@@ -230,7 +244,10 @@ function renderFireworks(t){
           ctx.globalAlpha=fade*.65;ctx.drawImage(glowSprite(p.col),bx-4,by-4,8,8);
         }
       }
-      if(p.spark&&life>.22){ctx.globalAlpha=life*.62*curtain;ctx.drawImage(glowSprite(p.col),x-5,y-5,10,10);}
+      if(p.spark&&life>.22){ctx.globalAlpha=life*.62*curtain;let size=8+3*(1+p.depth);
+        ctx.drawImage(glowSprite(p.col),x-size/2,y-size/2,size,size);
+        ctx.globalAlpha=life*.8*curtain;ctx.fillStyle=fireColor(f.type,1);
+        ctx.fillRect(x,y,Math.max(1,p.width),Math.max(1,p.width));}
       if(p.split&&age>1.2){ctx.globalAlpha=life*.65*curtain;ctx.fillStyle=p.col;
         let d=age-1.2;ctx.fillRect(x+Math.sin(p.phase)*d*7,y+d*4,1.5,1.5);}
     }
@@ -299,11 +316,6 @@ if(mode==='show'){
     ctx.beginPath();ctx.ellipse(w*.5,h*.47,Math.min(w*.44,270),Math.min(h*.33,260),0,3.5,5.8);ctx.stroke();
   }
   ctx.restore();
-}
-function landscapeBands(){
-  if(!landscape)return {ridge:h*.73,water:h*.845,bottom:h};
-  let scale=Math.max(w/landscape.width,h/landscape.height),ih=landscape.height*scale,top=(h-ih)*.72;
-  return {ridge:top+ih*.73,water:top+ih*.88,bottom:h};
 }
 // Light from the bursts briefly illuminates the haze and ripples on the water.
 ctx.save();ctx.globalCompositeOperation='screen';
