@@ -189,7 +189,7 @@ function renderFireworks(t){
     // Local illumination and slowly dispersing smoke remain behind the trails.
     let glow=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,f.radius*.80);
     glow.addColorStop(0,fireColor(f.type,1));glow.addColorStop(1,'transparent');
-    ctx.globalAlpha=Math.min(.24,Math.exp(-age*4)*.24)*curtain;ctx.fillStyle=glow;
+    ctx.globalAlpha=Math.min(.38,Math.exp(-age*5)*.38)*curtain;ctx.fillStyle=glow;
     ctx.fillRect(f.x-f.radius,f.y-f.radius,f.radius*2,f.radius*2);
     if(age>.3){
       ctx.globalAlpha=.11*fade;
@@ -215,10 +215,20 @@ function renderFireworks(t){
         for(let j=1;j<=4;j++){let a=Math.max(0,age-j*.19),[sx,sy]=pos(a);
           ctx.fillRect(sx+Math.sin(p.phase+j*2)*j*2,sy+j*j*1.2,1.3,1.3);}
       }
-      if((f.type===5||f.type===1)&&p.split&&age>1.15){
-        let q=Math.min(1,(age-1.15)*2),r=radiusForGlint(f.radius)*q;
-        ctx.globalAlpha=brightness*(1-q)*.9;ctx.strokeStyle=p.col;ctx.lineWidth=1;
-        for(let j=0;j<5;j++){let a=p.phase+j*Math.PI*2/5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);ctx.stroke();}
+      if((f.type===5||f.type===1||f.type===0)&&p.split){
+        let birth=1.05+(p.phase/6.28)*.75,sub=age-birth;
+        if(sub>0&&sub<1.15){
+          let [bx,by]=pos(birth),q=1-Math.exp(-sub*4),r=radiusForGlint(f.radius)*1.3;
+          let fade=(1-sub/1.15)*curtain;
+          ctx.strokeStyle=p.col;ctx.lineWidth=.85;ctx.globalAlpha=fade*.8;
+          for(let j=0;j<5;j++){
+            let a=p.phase+j*Math.PI*2/5,dx=Math.cos(a)*r,dy=Math.sin(a)*r;
+            let ex=bx+dx*q,ey=by+dy*q+r*sub*sub*.23;
+            ctx.beginPath();ctx.moveTo(bx+dx*q*.44,by+dy*q*.44+r*sub*sub*.08);
+            ctx.quadraticCurveTo(bx+dx*q*.75,by+dy*q*.75,ex,ey);ctx.stroke();
+          }
+          ctx.globalAlpha=fade*.65;ctx.drawImage(glowSprite(p.col),bx-4,by-4,8,8);
+        }
       }
       if(p.spark&&life>.22){ctx.globalAlpha=life*.62*curtain;ctx.drawImage(glowSprite(p.col),x-5,y-5,10,10);}
       if(p.split&&age>1.2){ctx.globalAlpha=life*.65*curtain;ctx.fillStyle=p.col;
@@ -290,18 +300,25 @@ if(mode==='show'){
   }
   ctx.restore();
 }
+function landscapeBands(){
+  if(!landscape)return {ridge:h*.73,water:h*.845,bottom:h};
+  let scale=Math.max(w/landscape.width,h/landscape.height),ih=landscape.height*scale,top=(h-ih)*.72;
+  return {ridge:top+ih*.73,water:top+ih*.88,bottom:h};
+}
 // Light from the bursts briefly illuminates the haze and ripples on the water.
 ctx.save();ctx.globalCompositeOperation='screen';
+let bands=landscapeBands();
 for(let f of reflections){f.life-=.012*dt;if(f.cinematic)f.life=Math.min(f.life,Math.max(0,(15800-(t-showStarted))/2800));if(f.life<=0)continue;
   ctx.globalAlpha=f.life*.16;let r=Math.max(w,h)*.27,glow=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,r);
   glow.addColorStop(0,f.col);glow.addColorStop(1,'transparent');ctx.fillStyle=glow;ctx.fillRect(f.x-r,f.y-r,r*2,r*2);
-  ctx.globalAlpha=f.life*.16;
-  let ridge=ctx.createRadialGradient(f.x,h*.73,0,f.x,h*.73,Math.max(w,h)*.34);
+  ctx.globalAlpha=f.life*.23;
+  let ridge=ctx.createRadialGradient(f.x,bands.ridge,0,f.x,bands.ridge,Math.max(w,h)*.34);
   ridge.addColorStop(0,f.col);ridge.addColorStop(1,'transparent');ctx.fillStyle=ridge;
-  ctx.fillRect(0,h*.66,w,h*.20);
+  ctx.fillRect(0,bands.ridge-h*.045,w,h*.12);
   ctx.globalAlpha=f.life*.45;
-  for(let i=0;i<18;i++){let depth=i/18,y=h*(landscape?.88+depth*.11:.845+depth*.135),spread=(.12+depth*.8)*w*.23;
-    let x=f.x+Math.sin(i*8.7+t*.002)*spread*.55,len=spread*(.2+.15*Math.cos(i*3+t*.001));
+  for(let i=0;i<18;i++){let depth=i/18,y=bands.water+depth*(bands.bottom-bands.water),spread=(.12+depth*.8)*w*.23;
+    if(y<0||y>h)continue;
+    let x=f.x+Math.sin(i*8.7+t*.002)*spread*.32,len=spread*(.2+.15*Math.cos(i*3+t*.001));
     ctx.fillStyle=f.col;ctx.fillRect(x-len/2,y,len,1+depth*.5);}
 }reflections=reflections.filter(f=>f.life>0);ctx.restore();ctx.globalAlpha=1;
 renderFireworks(t);
@@ -365,11 +382,19 @@ function releaseCharge(e,cancel=false){
 c.addEventListener('pointerup',e=>releaseCharge(e));
 c.addEventListener('pointercancel',e=>releaseCharge(e,true));
 c.addEventListener('lostpointercapture',e=>releaseCharge(e,true));addEventListener('resize',resize);document.addEventListener('visibilitychange',()=>{if(document.hidden){charge=null;clearFireworks();}if(!document.hidden){last=0;if(mode==='show'&&!isPreview&&Date.now()>=target&&Date.now()-target>=3000)$('skip').click();update();}});
-let mq=matchMedia('(prefers-reduced-motion: reduce)');mq.addEventListener('change',()=>{reduce=mq.matches;if(reduce){sparks=[];clearFireworks();glints=[];if(mode==='show')$('skip').click();}});
+let mq=matchMedia('(prefers-reduced-motion: reduce)'),motionOverride=null;
+function applyMotion(){
+  reduce=motionOverride===null?mq.matches:motionOverride;
+  $('motion').textContent='动态：'+(reduce?'减弱':'开');
+  $('motion').ariaPressed=String(reduce);
+  if(reduce){sparks=[];clearFireworks();glints=[];if(mode==='show')$('skip').click();}
+}
+$('motion').onclick=()=>{motionOverride=!reduce;applyMotion();};
+mq.addEventListener('change',applyMotion);applyMotion();
 resize();intro();requestAnimationFrame(frame);setInterval(update,50);
 }
 function safe(o){return JSON.stringify(o).replace(/</g,'\\u003c').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');}
-function makeGift(r){return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>星河予你 · 2027</title><style>'+css+'</style></head><body><canvas id="scene" aria-label="城市夜空"></canvas><div id="brand">STARWISH · 2027</div><main id="content"><section id="card"></section></main><nav id="toolbar"><button id="mute">声音：关</button><button id="skip">跳过 / 预览</button></nav><dialog id="memory"><h2>共同回忆</h2><img id="memoryImage" alt="共同回忆照片" style="width:100%;max-height:65vh;object-fit:contain;border-radius:10px"><p><button id="closeMemory">关闭</button></p></dialog><dialog id="wish"><h2>新年愿望</h2><p class="sub">自愿记录，仅保存在当前浏览器。</p><textarea id="wishText" rows="4"></textarea><p id="wishStatus"></p><button id="saveWish">保存</button><button id="deleteWish">删除</button><button id="closeWish">关闭</button></dialog><script>('+gift.toString()+')('+safe({...r,background:winterImage})+');</scr'+'ipt></body></html>';}
+function makeGift(r){return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>星河予你 · 2027</title><style>'+css+'</style></head><body><canvas id="scene" aria-label="城市夜空"></canvas><div id="brand">STARWISH · 2027</div><main id="content"><section id="card"></section></main><nav id="toolbar"><button id="motion" aria-pressed="false">动态：开</button><button id="mute">声音：关</button><button id="skip">跳过 / 预览</button></nav><dialog id="memory"><h2>共同回忆</h2><img id="memoryImage" alt="共同回忆照片" style="width:100%;max-height:65vh;object-fit:contain;border-radius:10px"><p><button id="closeMemory">关闭</button></p></dialog><dialog id="wish"><h2>新年愿望</h2><p class="sub">自愿记录，仅保存在当前浏览器。</p><textarea id="wishText" rows="4"></textarea><p id="wishStatus"></p><button id="saveWish">保存</button><button id="deleteWish">删除</button><button id="closeWish">关闭</button></dialog><script>('+gift.toString()+')('+safe({...r,background:winterImage})+');</scr'+'ipt></body></html>';}
 function editor(){
 const $=id=>document.getElementById(id);function newId(){if(globalThis.crypto?.randomUUID)return globalThis.crypto.randomUUID();if(globalThis.crypto?.getRandomValues)return Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('');return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);}
 let list=presets.map(r=>({...r,cardId:newId()})),i=0,timer;
